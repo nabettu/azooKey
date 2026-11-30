@@ -71,4 +71,52 @@ final class ResizingHandleHitAreaTests: XCTestCase {
             XCTAssertLessThanOrEqual(rect(.right, size: small).minY, lineTop, "\(small)")
         }
     }
+
+    // MARK: 画面の右端の触れない帯（2026-11-30 Duo 実機で確認）
+
+    /// Duo 実機では、キーボードの右端から約 35pt の帯を触っても拡張にタッチが届かない（左端は 16pt でも届く）。
+    /// キーを右へ寄せると右のつまみがその帯に描かれて「触っても動かない」になった（2026-11-30 ユーザー指摘）
+    func test_rightHandleMovesInwardWhenFrameTouchesRightEdge() {
+        let containerWidth: CGFloat = 655
+        let inset = ResizingHandleHitArea.rightInset(frameMaxX: containerWidth, containerWidth: containerWidth)
+        XCTAssertEqual(inset, ResizingHandleHitArea.rightEdgeDeadZone, accuracy: 0.001)
+
+        let size = CGSize(width: 398, height: 277)
+        let frameMinX = containerWidth - size.width
+        let right = ResizingHandleHitArea.rect(for: .right, in: size, edgeRatio: edgeRatio, rightInset: inset)
+        // 帯の外（右端から rightEdgeDeadZone より内側）に、最小の厚み以上の掴める幅がある
+        let reachableMaxX = containerWidth - ResizingHandleHitArea.rightEdgeDeadZone
+        XCTAssertGreaterThanOrEqual(
+            reachableMaxX - (frameMinX + right.minX), ResizingHandleHitArea.minimumThickness
+        )
+        // 描く線（右端から inset 内側 〜 さらに 1/8）が掴める範囲に入る
+        XCTAssertLessThanOrEqual(right.minX, size.width - inset - size.width / 8)
+        XCTAssertGreaterThanOrEqual(right.maxX, size.width - inset)
+    }
+
+    /// 右端から離れていれば、これまでどおり枠の右辺に置く
+    func test_rightHandleStaysAtEdgeWhenFrameIsAwayFromRightEdge() {
+        XCTAssertEqual(ResizingHandleHitArea.rightInset(frameMaxX: 473, containerWidth: 655), 0)
+        XCTAssertEqual(
+            ResizingHandleHitArea.rect(for: .right, in: size, edgeRatio: edgeRatio, rightInset: 0),
+            rect(.right)
+        )
+        // 帯に一部だけかかるときは、かかった分だけ内側へずらす
+        XCTAssertEqual(
+            ResizingHandleHitArea.rightInset(frameMaxX: 655 - 10, containerWidth: 655),
+            ResizingHandleHitArea.rightEdgeDeadZone - 10,
+            accuracy: 0.001
+        )
+    }
+
+    /// 小さく縮めて右に寄せても、内側へずらした右のつまみが左のつまみと重ならない
+    func test_insetRightHandleDoesNotOverlapLeftHandleOnSmallFrames() {
+        let inset = ResizingHandleHitArea.rightEdgeDeadZone
+        for small in [CGSize(width: 120, height: 120), CGSize(width: 160, height: 200)] {
+            let left = ResizingHandleHitArea.rect(for: .left, in: small, edgeRatio: edgeRatio)
+            let right = ResizingHandleHitArea.rect(for: .right, in: small, edgeRatio: edgeRatio, rightInset: inset)
+            XCTAssertGreaterThanOrEqual(right.minX, left.maxX, "\(small)")
+            XCTAssertLessThanOrEqual(right.minX, small.width - inset, "\(small)")
+        }
+    }
 }

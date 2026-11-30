@@ -132,8 +132,19 @@ enum ResizingHandleHitArea {
     /// 枠の外側に広げる幅。辺のすぐ外を触っても掴める
     static let outset: CGFloat = 20
 
-    /// `size` はリサイズ枠の大きさ、`edgeRatio` はハンドルの線の長さの比率（`ResizingRect` と同じ値）
-    static func rect(for edge: Edge, in size: CGSize, edgeRatio: CGFloat) -> CGRect {
+    /// キーボードの右端で、触ってもタッチが届かない帯の幅。
+    /// Duo 実機（iPhone19,4 / iOS 27.2.1）では右端から約 35pt を触っても拡張にタッチが来なかった
+    /// （左端は 16pt でも届く。2026-11-30 の診断ログ。DEBUG_LOG 参照）。余裕を見て 44pt にする
+    static let rightEdgeDeadZone: CGFloat = 44
+
+    /// 右のつまみを枠の右辺から内側へずらす量。枠の右辺が右端の帯にかかった分だけずらす
+    static func rightInset(frameMaxX: CGFloat, containerWidth: CGFloat) -> CGFloat {
+        max(0, rightEdgeDeadZone - (containerWidth - frameMaxX))
+    }
+
+    /// `size` はリサイズ枠の大きさ、`edgeRatio` はハンドルの線の長さの比率（`ResizingRect` と同じ値）。
+    /// `rightInset` は右のつまみを内側へずらす量（`rightInset(frameMaxX:containerWidth:)`）
+    static func rect(for edge: Edge, in size: CGSize, edgeRatio: CGFloat, rightInset: CGFloat = 0) -> CGRect {
         // 上のつまみの下端。左右の線（中央 ±高さ × edgeRatio × 0.8）にはかからないようにする。
         // 小さく縮めた枠で左右の線の上の方を掴むと、幅ではなく高さが変わってしまう（ai-review の指摘）
         let sideLineTop = size.height / 2 - size.height * edgeRatio * 0.8
@@ -148,13 +159,14 @@ enum ResizingHandleHitArea {
             )
         case .left, .right:
             let thickness = max(size.width / 8 + padding, minimumThickness)
-            let x = edge == .left ? -outset : size.width - thickness
-            return CGRect(
-                x: x,
-                y: topThickness,
-                width: thickness + outset,
-                height: max(size.height - topThickness, 0)
-            )
+            let height = max(size.height - topThickness, 0)
+            if edge == .left {
+                return CGRect(x: -outset, y: topThickness, width: thickness + outset, height: height)
+            }
+            // 内側へずらしても、左のつまみ（右端 = thickness）とは重ねない
+            let lineX = size.width - rightInset
+            let minX = max(lineX - thickness, thickness)
+            return CGRect(x: minX, y: topThickness, width: max(lineX + outset - minX, 0), height: height)
         }
     }
 }
@@ -290,7 +302,15 @@ struct ResizingRect<Extension: ApplicationSpecificKeyboardViewExtension>: View {
     }
 
     private func handleHitArea(_ edge: ResizingHandleHitArea.Edge) -> Path {
-        Path(ResizingHandleHitArea.rect(for: edge, in: size, edgeRatio: edgeRatio))
+        Path(ResizingHandleHitArea.rect(for: edge, in: size, edgeRatio: edgeRatio, rightInset: rightHandleInset))
+    }
+
+    /// 右のつまみを内側へずらす量（右端の触れない帯を避ける）
+    private var rightHandleInset: CGFloat {
+        ResizingHandleHitArea.rightInset(
+            frameMaxX: (initialSize.width + size.width) / 2 + position.x,
+            containerWidth: initialSize.width
+        )
     }
 
     /// 枠の角の座標を size / position から決め直す（ボタンで枠を動かしたとき）
@@ -349,7 +369,7 @@ struct ResizingRect<Extension: ApplicationSpecificKeyboardViewExtension>: View {
             .gesture(topGesture())
             Path {path in
                 for i in 0..<4 {
-                    let x = size.width - size.width / 24 * CGFloat(i)
+                    let x = size.width - rightHandleInset - size.width / 24 * CGFloat(i)
                     let ratio = (1 - CGFloat(i) / 4) * 0.8
                     path.move(to: CGPoint(x: x, y: size.height / 2 - size.height * edgeRatio * ratio))
                     path.addLine(to: CGPoint(x: x, y: size.height / 2 + size.height * edgeRatio * ratio))
