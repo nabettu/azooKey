@@ -67,9 +67,6 @@ enum OneHandedHorizontalResize {
     /// 画面の内側に収める。画面が下限より狭ければ画面幅まで
     static func displayedFrame(savedWidth: CGFloat, savedPositionX: CGFloat, containerWidth: CGFloat) -> (width: CGFloat, positionX: CGFloat) {
         let width = min(max(savedWidth, minimumWidth), containerWidth)
-        guard width != savedWidth else {
-            return (width, savedPositionX)
-        }
         let slack = max(containerWidth - width, 0) / 2
         return (width, min(max(savedPositionX, -slack), slack))
     }
@@ -81,6 +78,8 @@ enum OneHandedHorizontalResize {
         containerWidth: CGFloat,
         minimumWidth: CGFloat
     ) -> CGFloat {
+        // 画面が下限より狭ければ、下限は画面幅まで（触っただけで画面の外へ広がらない）
+        let minimumWidth = min(minimumWidth, containerWidth)
         // 反対側の端も画面内にあるとは限らない（以前の実装で画面外に保存された位置）。先に画面内へ寄せて見る
         if isLeftEdge {
             let other = min(max(otherEdgeX, minimumWidth), containerWidth)

@@ -132,5 +132,32 @@ final class OneHandedResizeBoundsTests: XCTestCase {
         XCTAssertEqual(frame.width, 180)
         XCTAssertEqual(frame.positionX, 0)
     }
+
+    /// 幅が変わらなくても、はみ出した位置は画面の内側へ戻す（ai-review の指摘）
+    func test_displayedFrameClampsPositionEvenWhenWidthIsUnchanged() {
+        let frame = OneHandedHorizontalResize.displayedFrame(savedWidth: 180, savedPositionX: 10, containerWidth: 180)
+        XCTAssertEqual(frame.width, 180)
+        XCTAssertEqual(frame.positionX, 0)
+    }
+
+    /// 画面が下限より狭いときは、触っただけで画面の外へ広がらない（ai-review の指摘）
+    func test_dragOnScreenNarrowerThanMinimumStaysInside() {
+        XCTAssertEqual(
+            OneHandedHorizontalResize.clampedEdgeX(
+                proposed: 0, otherEdgeX: 180, isLeftEdge: true, containerWidth: 180,
+                minimumWidth: OneHandedHorizontalResize.minimumWidth),
+            0
+        )
+        XCTAssertEqual(
+            OneHandedHorizontalResize.clampedEdgeX(
+                proposed: 180, otherEdgeX: 0, isLeftEdge: false, containerWidth: 180,
+                minimumWidth: OneHandedHorizontalResize.minimumWidth),
+            180
+        )
+        let edges = OneHandedHorizontalResize.normalizedEdges(
+            left: 0, right: 180, containerWidth: 180, minimumWidth: OneHandedHorizontalResize.minimumWidth)
+        XCTAssertEqual(edges.left, 0)
+        XCTAssertEqual(edges.right, 180)
+    }
 }
 

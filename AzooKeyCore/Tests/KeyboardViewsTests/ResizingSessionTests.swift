@@ -245,4 +245,25 @@ final class ResizingSessionTests: XCTestCase {
         XCTAssertFalse(OneHandedResizeFrame.isFull(
             size: CGSize(width: 801, height: 180), positionX: 0, containerWidth: 801, fullHeight: 209))
     }
+
+    // MARK: - 幅の下限 200pt（2026-12-01 ユーザー指示）
+
+    /// 以前の下限（120pt）の頃に 150pt で右端に保存した枠は、片手表示でもサイズ調整の開始でも 200pt に広げて画面内に収める
+    func test_savedNarrowFrameIsWidenedOnBothPaths() throws {
+        let states = try makeStates()
+        states.setContainerWidth(801, orientation: .horizontal)
+        states.keyboardInternalSettingManager.update(\.oneHandedModeSetting) { value in
+            value.set(orientation: .horizontal, size: CGSize(width: 150, height: 261), position: CGPoint(x: 325.5, y: 0), bottomOffset: 0)
+        }
+
+        states.setResizingMode(.resizing)
+        XCTAssertEqual(states.interfaceSize.width, 200)
+        XCTAssertEqual(states.interfacePosition.x, 300.5, accuracy: 0.001)
+
+        states.setResizingMode(.onehanded)
+        states.setContainerWidth(801, orientation: .horizontal)
+        XCTAssertEqual(states.interfaceSize.width, 200)
+        XCTAssertEqual(states.interfacePosition.x, 300.5, accuracy: 0.001)
+    }
 }
+
