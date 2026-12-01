@@ -137,10 +137,20 @@ enum ResizingHandleHitArea {
     /// （左端は 16pt でも届く。2026-11-30 の診断ログ。DEBUG_LOG 参照）。余裕を見て 44pt にする
     static let rightEdgeDeadZone: CGFloat = 44
 
-    /// 右のつまみを枠の右辺から内側へずらす量。枠の右辺が右端の帯にかかった分だけずらす
-    static func rightInset(frameMaxX: CGFloat, containerWidth: CGFloat) -> CGFloat {
-        max(0, rightEdgeDeadZone - (containerWidth - frameMaxX))
+    /// 右のつまみを枠の右辺から内側へずらす量。枠の右辺が右端の帯にかかった分だけずらす。
+    /// `maximumInset` を超えてはずらさない（中央の操作ボタンに線を重ねないため。ai-review の指摘）
+    static func rightInset(frameMaxX: CGFloat, containerWidth: CGFloat, maximumInset: CGFloat = .infinity) -> CGFloat {
+        min(max(0, rightEdgeDeadZone - (containerWidth - frameMaxX)), max(0, maximumInset))
     }
+
+    /// 中央の操作ボタン（リセット・確定・上に広げる）の列の幅の半分。`ResizingRect` の body と同じ式
+    static func controlButtonsHalfWidth(size: CGSize, initialSize: CGSize) -> CGFloat {
+        let r = min(min(size.width, size.height) * 0.22, min(initialSize.width, initialSize.height) * 0.22)
+        return (r * 3 + controlButtonSpacing * 2) / 2
+    }
+
+    /// 操作ボタンの間隔（`HStack(spacing:)` に渡す値）
+    static let controlButtonSpacing: CGFloat = 8
 
     /// `size` はリサイズ枠の大きさ、`edgeRatio` はハンドルの線の長さの比率（`ResizingRect` と同じ値）。
     /// `rightInset` は右のつまみを内側へずらす量（`rightInset(frameMaxX:containerWidth:)`）
@@ -309,7 +319,9 @@ struct ResizingRect<Extension: ApplicationSpecificKeyboardViewExtension>: View {
     private var rightHandleInset: CGFloat {
         ResizingHandleHitArea.rightInset(
             frameMaxX: (initialSize.width + size.width) / 2 + position.x,
-            containerWidth: initialSize.width
+            containerWidth: initialSize.width,
+            maximumInset: size.width / 2
+                - ResizingHandleHitArea.controlButtonsHalfWidth(size: size, initialSize: initialSize)
         )
     }
 
@@ -378,7 +390,7 @@ struct ResizingRect<Extension: ApplicationSpecificKeyboardViewExtension>: View {
             .stroke(Color.white, lineWidth: 3)
             .contentShape(handleHitArea(.right))
             .gesture(xGesture(isLeftEdge: false))
-            HStack {
+            HStack(spacing: ResizingHandleHitArea.controlButtonSpacing) {
                 let cur = min(size.width, size.height) * 0.22
                 let max = min(initialSize.width, initialSize.height) * 0.22
                 let r = min(cur, max)

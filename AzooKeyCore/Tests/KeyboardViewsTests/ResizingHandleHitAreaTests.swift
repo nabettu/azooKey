@@ -97,10 +97,11 @@ final class ResizingHandleHitAreaTests: XCTestCase {
     /// 右端から離れていれば、これまでどおり枠の右辺に置く
     func test_rightHandleStaysAtEdgeWhenFrameIsAwayFromRightEdge() {
         XCTAssertEqual(ResizingHandleHitArea.rightInset(frameMaxX: 473, containerWidth: 655), 0)
-        XCTAssertEqual(
-            ResizingHandleHitArea.rect(for: .right, in: size, edgeRatio: edgeRatio, rightInset: 0),
-            rect(.right)
-        )
+        // 変更前の計算（右辺から thickness 内側 〜 outset 外側）と同じ
+        let thickness = max(size.width / 8 + ResizingHandleHitArea.padding, ResizingHandleHitArea.minimumThickness)
+        let right = ResizingHandleHitArea.rect(for: .right, in: size, edgeRatio: edgeRatio, rightInset: 0)
+        XCTAssertEqual(right.minX, size.width - thickness, accuracy: 0.001)
+        XCTAssertEqual(right.maxX, size.width + ResizingHandleHitArea.outset, accuracy: 0.001)
         // 帯に一部だけかかるときは、かかった分だけ内側へずらす
         XCTAssertEqual(
             ResizingHandleHitArea.rightInset(frameMaxX: 655 - 10, containerWidth: 655),
@@ -118,5 +119,24 @@ final class ResizingHandleHitAreaTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(right.minX, left.maxX, "\(small)")
             XCTAssertLessThanOrEqual(right.minX, small.width - inset, "\(small)")
         }
+    }
+
+    /// 小さく縮めた枠では、右のつまみの線を中央の操作ボタンに重ねない（重なると ✓ が押されてサイズ調整が終わる。ai-review の指摘）
+    func test_rightInsetIsCappedSoLineDoesNotOverlapControlButtons() {
+        let containerWidth: CGFloat = 655
+        for small in [CGSize(width: 120, height: 236), CGSize(width: 200, height: 260), CGSize(width: 398, height: 277)] {
+            let half = ResizingHandleHitArea.controlButtonsHalfWidth(size: small, initialSize: CGSize(width: 655, height: 277))
+            let inset = ResizingHandleHitArea.rightInset(
+                frameMaxX: containerWidth,
+                containerWidth: containerWidth,
+                maximumInset: small.width / 2 - half
+            )
+            XCTAssertGreaterThanOrEqual(small.width - inset, small.width / 2 + half - 0.001, "\(small)")
+        }
+        // 広い枠では上限にかからず、帯の分だけずらす
+        XCTAssertEqual(
+            ResizingHandleHitArea.rightInset(frameMaxX: containerWidth, containerWidth: containerWidth, maximumInset: 100),
+            ResizingHandleHitArea.rightEdgeDeadZone
+        )
     }
 }
