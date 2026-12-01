@@ -242,8 +242,11 @@ public final class VariableStates: ObservableObject {
             // リサイズ開始時は、保存された値から初期状態を読み込むので変更なし
             let item = keyboardInternalSettingManager.oneHandedModeSetting.item(orientation: keyboardOrientation)
             let height = keyboardInternalSettingManager.oneHandedModeSetting.heightItem(orientation: keyboardOrientation).height
-            interfaceSize = CGSize(width: min(item.width, containerWidth), height: (height ?? baseHeight) * heightScaleFromKeyboardHeightSetting)
-            interfacePosition = CGPoint(x: item.position.x, y: 0)
+            let frame = OneHandedHorizontalResize.displayedFrame(
+                savedWidth: item.width, savedPositionX: item.position.x, containerWidth: containerWidth
+            )
+            interfaceSize = CGSize(width: frame.width, height: (height ?? baseHeight) * heightScaleFromKeyboardHeightSetting)
+            interfacePosition = CGPoint(x: frame.positionX, y: 0)
             // TypeAI: キーボードの下に間は空けない（下のハンドルは廃止。以前に保存した値も使わない）
             interfaceBottomOffset = 0
         }
@@ -402,8 +405,12 @@ public final class VariableStates: ObservableObject {
         case .onehanded:
             let item = keyboardInternalSettingManager.oneHandedModeSetting.item(orientation: orientation)
             // 安全のため、指示されたwidth, heightを超える値を許可しない。
-            self.interfaceSize = CGSize(width: min(width, item.width), height: effectiveHeight)
-            self.interfacePosition = ignoreStoredHeight ? .zero : CGPoint(x: item.position.x, y: 0)
+            // 下限（200pt）より狭く保存した枠は広げて、画面の内側に収める
+            let frame = OneHandedHorizontalResize.displayedFrame(
+                savedWidth: item.width, savedPositionX: item.position.x, containerWidth: width
+            )
+            self.interfaceSize = CGSize(width: frame.width, height: effectiveHeight)
+            self.interfacePosition = ignoreStoredHeight ? .zero : CGPoint(x: frame.positionX, y: 0)
             // TypeAI: キーボードの下に間は空けない（下のハンドルは廃止。以前に保存した値も使わない）
             self.interfaceBottomOffset = 0
         case .resizing:

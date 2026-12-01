@@ -60,6 +60,20 @@ struct OneHandedVerticalResizeResult: Equatable {
 
 /// サイズ調整の左右のハンドル。端は画面（0...containerWidth）の外へ出さず、幅は minimumWidth 以上に保つ
 enum OneHandedHorizontalResize {
+    /// 片手モードの幅の下限。これより狭くしてもキーが押せない（2026-12-01 ユーザー指示。以前は 120pt）
+    static let minimumWidth: CGFloat = 200
+
+    /// 保存した枠を表示するときの幅と中央からのずれ。下限より狭く保存した枠（以前の 120pt 下限の頃）は下限まで広げ、
+    /// 画面の内側に収める。画面が下限より狭ければ画面幅まで
+    static func displayedFrame(savedWidth: CGFloat, savedPositionX: CGFloat, containerWidth: CGFloat) -> (width: CGFloat, positionX: CGFloat) {
+        let width = min(max(savedWidth, minimumWidth), containerWidth)
+        guard width != savedWidth else {
+            return (width, savedPositionX)
+        }
+        let slack = max(containerWidth - width, 0) / 2
+        return (width, min(max(savedPositionX, -slack), slack))
+    }
+
     static func clampedEdgeX(
         proposed: CGFloat,
         otherEdgeX: CGFloat,
@@ -199,7 +213,7 @@ struct ResizingRect<Extension: ApplicationSpecificKeyboardViewExtension>: View {
     @Binding private var bottomOffset: CGFloat
 
     private let initialSize: CGSize
-    private let minimumWidth: CGFloat = 120
+    private let minimumWidth: CGFloat = OneHandedHorizontalResize.minimumWidth
 
     init(
         size: Binding<CGSize>,

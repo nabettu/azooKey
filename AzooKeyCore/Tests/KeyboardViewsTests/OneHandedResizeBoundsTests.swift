@@ -105,4 +105,32 @@ final class OneHandedResizeBoundsTests: XCTestCase {
         XCTAssertEqual(result.height, 200)
         XCTAssertEqual(result.bottomOffset, 40)
     }
+
+    // MARK: - 幅の下限は 200pt（2026-12-01 ユーザー指示「200 より小さくしてもしょうがない」）
+
+    func test_minimumWidthIs200() {
+        XCTAssertEqual(OneHandedHorizontalResize.minimumWidth, 200)
+    }
+
+    /// 以前に 200pt 未満で保存した枠は、表示するときに 200pt へ広げ、画面の内側に収める
+    func test_savedNarrowFrameIsWidenedAndKeptInsideScreen() {
+        // 655pt の画面で右端に寄せた 150pt の枠（中央からのずれ 252.5）
+        let frame = OneHandedHorizontalResize.displayedFrame(savedWidth: 150, savedPositionX: 252.5, containerWidth: 655)
+        XCTAssertEqual(frame.width, 200)
+        XCTAssertEqual(frame.positionX, (655 - 200) / 2, accuracy: 0.001)
+    }
+
+    func test_savedFrameAtOrAboveMinimumIsKept() {
+        let frame = OneHandedHorizontalResize.displayedFrame(savedWidth: 398, savedPositionX: -128, containerWidth: 655)
+        XCTAssertEqual(frame.width, 398)
+        XCTAssertEqual(frame.positionX, -128)
+    }
+
+    /// 画面が下限より狭ければ画面幅まで（はみ出さない）
+    func test_displayedFrameNeverExceedsScreen() {
+        let frame = OneHandedHorizontalResize.displayedFrame(savedWidth: 150, savedPositionX: 10, containerWidth: 180)
+        XCTAssertEqual(frame.width, 180)
+        XCTAssertEqual(frame.positionX, 0)
+    }
 }
+
