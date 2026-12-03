@@ -12,6 +12,14 @@ struct OneHandedVerticalResizeResult: Equatable {
     let height: CGFloat
     let bottomOffset: CGFloat
 
+    /// TypeAI: 高さの下限（100% の高さに対する割合）。以前は幅由来の高さの半分で、縮めすぎて使いにくかった
+    /// （2026-12-03 ユーザー指示「縦幅の最小サイズもう少し上げよう」）
+    static let minimumHeightRatio: CGFloat = 0.65
+
+    static func minimumHeight(fullHeight: CGFloat) -> CGFloat {
+        fullHeight * minimumHeightRatio
+    }
+
     static func movingTopHandle(
         initialHeight: CGFloat,
         bottomOffset: CGFloat,
@@ -22,7 +30,8 @@ struct OneHandedVerticalResizeResult: Equatable {
         validated(
             height: initialHeight - translation,
             bottomOffset: bottomOffset,
-            minimumHeight: minimumHeight,
+            // 以前の下限で低く保存した枠は、いまの下限より低くても上へ広げられるようにする（それより低くはできない）
+            minimumHeight: min(minimumHeight, initialHeight),
             maximumHeight: maximumHeight
         )
     }
@@ -300,9 +309,9 @@ struct ResizingRect<Extension: ApplicationSpecificKeyboardViewExtension>: View {
         DragGesture(minimumDistance: .zero, coordinateSpace: .global)
             .onChanged { value in
                 let dy = value.location.y - value.startLocation.y
-                let minimumHeight = Design.keyboardHeight(
-                    context: variableStates.layoutContext
-                ) / 2
+                let minimumHeight = OneHandedVerticalResizeResult.minimumHeight(
+                    fullHeight: OneHandedResizeFrame.fullHeight(context: variableStates.layoutContext)
+                )
                 guard let result = OneHandedVerticalResizeResult.movingTopHandle(
                     initialHeight: initialHeight,
                     bottomOffset: 0,
