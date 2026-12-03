@@ -612,11 +612,13 @@ func emojiTabVerticalCount(isEmbedded: Bool, orientation: KeyboardOrientation, o
         }
     }
     let ratio = min(max(heightRatio, 0), 1)
-    // 行数 × √(割合) を切り上げる。絵文字の大きさ（100% との比）は割合と √(割合) のあいだになる:
-    // キーと同じだけ小さくすると窮屈・行数 × 割合だと絵文字がほとんど小さくならず大きく見えた（2026-11-25 ユーザー指摘。中間案）。
-    // 切り上げなので 100% より大きくはならない。浮動小数の誤差で 4.0000001 が 5 にならないよう、わずかに引いてから切り上げる
-    let scaled = Int((CGFloat(base) * ratio.squareRoot() - 0.0001).rounded(.up))
-    return min(base, max(2, scaled))
+    // 行数 × √(割合) を四捨五入する: キーと同じだけ小さくすると窮屈・行数 × 割合だと絵文字がほとんど小さくならず
+    // 大きく見えた（2026-11-25 ユーザー指摘。中間案）。以前は切り上げにしていたが、64% まで縮めないと 1 行も減らなかった
+    // （2026-12-03 ユーザー指摘「縮めたら行数も減らして」）。四捨五入で減らしすぎて絵文字が 100% より大きくならないよう、
+    // 行数 × 割合の切り上げは下回らない。浮動小数の誤差で 4.0000001 が 5 にならないよう、わずかに引いてから切り上げる
+    let rounded = Int((CGFloat(base) * ratio.squareRoot()).rounded())
+    let keepsFullSize = Int((CGFloat(base) * ratio - 0.0001).rounded(.up))
+    return min(base, max(2, rounded, keepsFullSize))
 }
 
 /// TypeAI: 絵文字タブの行数を決める高さの割合。いまの中身の高さ ÷ 100% の高さ（1 を超えない）
