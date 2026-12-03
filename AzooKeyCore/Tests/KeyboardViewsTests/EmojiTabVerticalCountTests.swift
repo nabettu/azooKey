@@ -67,4 +67,26 @@ final class EmojiTabVerticalCountTests: XCTestCase {
             }
         }
     }
+
+    /// 行間（5pt）を引いた実寸で、縮めたときの絵文字が 100% のときより大きくならない（ai-review の P2。
+    /// 割合だけで比べると、3 → 2 行の境界のすぐ下で 63.3 → 64.2pt と大きくなった）
+    func test_actualCellSizeNeverExceedsFullSizeWithRowSpacing() {
+        let spacing: CGFloat = 5
+        for fullRowsHeight in [CGFloat(150), 200, 260] {
+            for ratio in stride(from: CGFloat(0.4), to: 0.9999, by: 0.0025) {
+                for orientation in [KeyboardOrientation.vertical, .horizontal] {
+                    let base = emojiTabVerticalCount(isEmbedded: false, orientation: orientation, override: nil)
+                    let rows = emojiTabVerticalCount(
+                        isEmbedded: false, orientation: orientation, override: nil, heightRatio: ratio,
+                        fullRowsHeight: fullRowsHeight, rowSpacing: spacing)
+                    let full = (fullRowsHeight - spacing * CGFloat(base - 1)) / CGFloat(base)
+                    let cell = (fullRowsHeight * ratio - spacing * CGFloat(rows - 1)) / CGFloat(rows)
+                    XCTAssertLessThanOrEqual(cell, full + 0.0001, "h=\(fullRowsHeight) ratio=\(ratio) rows=\(rows)")
+                }
+            }
+        }
+        XCTAssertEqual(emojiTabVerticalCount(
+            isEmbedded: false, orientation: .horizontal, override: nil, heightRatio: 0.6666,
+            fullRowsHeight: 200, rowSpacing: spacing), 3)
+    }
 }

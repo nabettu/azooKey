@@ -187,19 +187,23 @@ struct EmojiTab<Extension: ApplicationSpecificKeyboardViewExtension>: View {
     }
 
     private var verticalCount: Int {
-        emojiTabVerticalCount(
+        // 候補バーの分を除いた「キーの部分」の高さで比べる。中身全体の高さで比べると、
+        // 実際の絵文字の大きさとずれる（250→200pt で 80% と見て、実際は 76%。ai-review の指摘）
+        let ratio = emojiTabHeightRatio(
+            interfaceHeight: Self.keysHeight(interfaceHeight: variableStates.interfaceSize.height, states: variableStates),
+            fullHeight: Self.keysHeight(
+                interfaceHeight: OneHandedResizeFrame.fullHeight(context: variableStates.layoutContext),
+                states: variableStates
+            )
+        )
+        return emojiTabVerticalCount(
             isEmbedded: embeddedSize != nil,
             orientation: variableStates.keyboardOrientation,
             override: Design.emojiTabVerticalCount,
-            // 候補バーの分を除いた「キーの部分」の高さで比べる。中身全体の高さで比べると、
-            // 実際の絵文字の大きさとずれる（250→200pt で 80% と見て、実際は 76%。ai-review の指摘）
-            heightRatio: emojiTabHeightRatio(
-                interfaceHeight: Self.keysHeight(interfaceHeight: variableStates.interfaceSize.height, states: variableStates),
-                fullHeight: Self.keysHeight(
-                    interfaceHeight: OneHandedResizeFrame.fullHeight(context: variableStates.layoutContext),
-                    states: variableStates
-                )
-            )
+            heightRatio: ratio,
+            // 100% のときの絵文字の並ぶ高さ。埋め込みは枠の高さが別なので、いまの高さを割合で割り戻す
+            fullRowsHeight: ratio > 0 ? scrollViewHeight / ratio : 0,
+            rowSpacing: Self.rowSpacing
         )
     }
 
@@ -599,7 +603,15 @@ private extension EmojiTabExpandModePreference.Level {
 /// TypeAI: サイズ調整で高さを縮めたときは、縮めた割合（`heightRatio`。1 = 100%）で行数を減らす（行数 × √割合 の四捨五入。絵文字は 100% より大きくしない）。
 /// 行数をそのままにすると絵文字が縮めたぶん小さくなる（2026-11-25 ユーザー指示「縮めたときは行数を少なく」）。
 /// 2 行より少なくはしない（ホストが 1 行を指定したときは 1 行のまま）・100% より高くしても行は増やさない
-func emojiTabVerticalCount(isEmbedded: Bool, orientation: KeyboardOrientation, override: Int?, heightRatio: CGFloat = 1) -> Int {
+/// `fullRowsHeight`（100% のときの絵文字の並ぶ高さ）と `rowSpacing`（行間）を渡すと、行間を引いた実寸でも 100% より大きくしない
+func emojiTabVerticalCount(
+    isEmbedded: Bool,
+    orientation: KeyboardOrientation,
+    override: Int?,
+    heightRatio: CGFloat = 1,
+    fullRowsHeight: CGFloat = 0,
+    rowSpacing: CGFloat = 0
+) -> Int {
     let base: Int
     if isEmbedded {
         base = 5
@@ -616,10 +628,20 @@ func emojiTabVerticalCount(isEmbedded: Bool, orientation: KeyboardOrientation, o
     // 大きく見えた（2026-11-25 ユーザー指摘。中間案）。以前は切り上げにしていたが、64% まで縮めないと 1 行も減らなかった
     // （2026-12-03 ユーザー指摘「縮めたら行数も減らして」）。四捨五入で減らしすぎて絵文字が 100% より大きくならないよう、
     // 行数 × 割合より多い行は残す（ちょうど同じだと、行間 5pt のぶん 100% のときより少し大きくなる。ai-review の P2）。
-    // 行間の分は高さに比例しないので、割合が境界のすぐ下（高さ 200pt で 0.5% 未満）だけは 0.25pt 以下大きくなりうる
+    // 行間の分は高さに比例しないので、高さが分かるときは行間を引いた実寸で比べて、大きくなるなら行を足す
     let rounded = Int((CGFloat(base) * ratio.squareRoot()).rounded())
     let keepsFullSize = Int((CGFloat(base) * ratio + 0.0001).rounded(.down)) + 1
-    return min(base, max(2, rounded, keepsFullSize))
+    var rows = min(base, max(2, rounded, keepsFullSize))
+    if fullRowsHeight > 0 {
+        func cellSize(_ count: Int, _ height: CGFloat) -> CGFloat {
+            (height - rowSpacing * CGFloat(count - 1)) / CGFloat(count)
+        }
+        let fullCell = cellSize(base, fullRowsHeight)
+        while rows < base, cellSize(rows, fullRowsHeight * ratio) > fullCell + 0.0001 {
+            rows += 1
+        }
+    }
+    return rows
 }
 
 /// TypeAI: 絵文字タブの行数を決める高さの割合。いまの中身の高さ ÷ 100% の高さ（1 を超えない）
