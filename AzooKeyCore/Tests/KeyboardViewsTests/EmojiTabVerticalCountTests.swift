@@ -22,11 +22,12 @@ final class EmojiTabVerticalCountTests: XCTestCase {
 
     /// サイズ調整で縮めたときは行数を減らす。行数 × √(高さの割合) を四捨五入する（ただし絵文字が 100% より大きくならない行数は残す）
     /// （2026-11-25 ユーザー指示「縮めたら絵文字も小さく」→ 中間案。2026-12-03「縮めたら行数も減らして」で、切り上げだと
-    /// 64% まで 5 行のままだったので、80% で 4 行に減るようにした）
+    /// 64% まで 5 行のままだったので、80% を下回ったら 4 行に減るようにした）
     func test_shrunkKeyboardShowsFewerRows() {
         XCTAssertEqual(emojiTabVerticalCount(isEmbedded: false, orientation: .vertical, override: nil, heightRatio: 1), 5)
         XCTAssertEqual(emojiTabVerticalCount(isEmbedded: false, orientation: .vertical, override: nil, heightRatio: 0.9), 5)
-        XCTAssertEqual(emojiTabVerticalCount(isEmbedded: false, orientation: .vertical, override: nil, heightRatio: 0.8), 4)
+        XCTAssertEqual(emojiTabVerticalCount(isEmbedded: false, orientation: .vertical, override: nil, heightRatio: 0.8), 5)
+        XCTAssertEqual(emojiTabVerticalCount(isEmbedded: false, orientation: .vertical, override: nil, heightRatio: 0.79), 4)
         XCTAssertEqual(emojiTabVerticalCount(isEmbedded: true, orientation: .horizontal, override: nil, heightRatio: 0.75), 4)
         XCTAssertEqual(emojiTabVerticalCount(isEmbedded: false, orientation: .vertical, override: nil, heightRatio: 0.45), 3)
         XCTAssertEqual(emojiTabVerticalCount(isEmbedded: false, orientation: .horizontal, override: nil, heightRatio: 0.7), 3)
@@ -53,15 +54,15 @@ final class EmojiTabVerticalCountTests: XCTestCase {
         XCTAssertEqual(emojiTabHeightRatio(interfaceHeight: 200, fullHeight: 0), 1)
     }
 
-    /// 絵文字の大きさ（100% のときとの比）は、高さの割合と 1 のあいだに収まる。
+    /// 絵文字の大きさ（100% のときとの比）は、高さの割合と 1 未満のあいだに収まる（行間の分を見込んで、1 ちょうども避ける）。
     /// キーと同じだけ小さくはしない（窮屈になる）・100% より大きくもしない（四捨五入で 1.1 倍になった件。2026-11-25 ユーザー指摘）
     func test_emojiScaleStaysBetweenRatioAndFull() {
-        for ratio in stride(from: CGFloat(0.4), through: 1, by: 0.01) {
+        for ratio in stride(from: CGFloat(0.4), to: 0.995, by: 0.01) {  // 1 ちょうど（縮めていない）は 100% そのもの
             for orientation in [KeyboardOrientation.vertical, .horizontal] {
                 let base = emojiTabVerticalCount(isEmbedded: false, orientation: orientation, override: nil)
                 let rows = emojiTabVerticalCount(isEmbedded: false, orientation: orientation, override: nil, heightRatio: ratio)
                 let scale = ratio * CGFloat(base) / CGFloat(rows)
-                XCTAssertLessThanOrEqual(scale, 1 + 0.0001, "ratio=\(ratio) rows=\(rows)")
+                XCTAssertLessThan(scale, 1 - 0.0001, "ratio=\(ratio) rows=\(rows)")
                 XCTAssertGreaterThanOrEqual(scale, ratio - 0.0001, "ratio=\(ratio) rows=\(rows)")
             }
         }

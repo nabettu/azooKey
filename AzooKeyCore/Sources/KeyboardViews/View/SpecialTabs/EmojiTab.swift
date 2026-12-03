@@ -596,7 +596,7 @@ private extension EmojiTabExpandModePreference.Level {
 /// 埋め込みは縦長の枠なので、Duo の内側（横向き扱い）でも iPhone の縦向きと同じ 5 行にする
 /// （2026-11-21 ユーザー指摘「Duo じゃない端末だと小さくして 5 行」）。
 /// ホストが行数を決めていれば（`Design.emojiTabVerticalCount`）それに従う
-/// TypeAI: サイズ調整で高さを縮めたときは、縮めた割合（`heightRatio`。1 = 100%）で行数を減らす（行数 × √割合 の切り上げ。絵文字は 100% より大きくしない）。
+/// TypeAI: サイズ調整で高さを縮めたときは、縮めた割合（`heightRatio`。1 = 100%）で行数を減らす（行数 × √割合 の四捨五入。絵文字は 100% より大きくしない）。
 /// 行数をそのままにすると絵文字が縮めたぶん小さくなる（2026-11-25 ユーザー指示「縮めたときは行数を少なく」）。
 /// 2 行より少なくはしない（ホストが 1 行を指定したときは 1 行のまま）・100% より高くしても行は増やさない
 func emojiTabVerticalCount(isEmbedded: Bool, orientation: KeyboardOrientation, override: Int?, heightRatio: CGFloat = 1) -> Int {
@@ -615,9 +615,10 @@ func emojiTabVerticalCount(isEmbedded: Bool, orientation: KeyboardOrientation, o
     // 行数 × √(割合) を四捨五入する: キーと同じだけ小さくすると窮屈・行数 × 割合だと絵文字がほとんど小さくならず
     // 大きく見えた（2026-11-25 ユーザー指摘。中間案）。以前は切り上げにしていたが、64% まで縮めないと 1 行も減らなかった
     // （2026-12-03 ユーザー指摘「縮めたら行数も減らして」）。四捨五入で減らしすぎて絵文字が 100% より大きくならないよう、
-    // 行数 × 割合の切り上げは下回らない。浮動小数の誤差で 4.0000001 が 5 にならないよう、わずかに引いてから切り上げる
+    // 行数 × 割合より多い行は残す（ちょうど同じだと、行間 5pt のぶん 100% のときより少し大きくなる。ai-review の P2）。
+    // 行間の分は高さに比例しないので、割合が境界のすぐ下（高さ 200pt で 0.5% 未満）だけは 0.25pt 以下大きくなりうる
     let rounded = Int((CGFloat(base) * ratio.squareRoot()).rounded())
-    let keepsFullSize = Int((CGFloat(base) * ratio - 0.0001).rounded(.up))
+    let keepsFullSize = Int((CGFloat(base) * ratio + 0.0001).rounded(.down)) + 1
     return min(base, max(2, rounded, keepsFullSize))
 }
 
