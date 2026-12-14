@@ -177,6 +177,10 @@ public enum Design {
     /// iPhone Duo のような横に広い画面でだけホストが立てる
     nonisolated(unsafe) public static var fillsKeyboardWidth: Bool = false
 
+    /// TypeAI: 片手モードで、枠の右端に空けておく幅。iPhone Duo の内側では右の縁とカメラの上のタッチが届かず、
+    /// 右端まで寄せると右の列のキーが押せない。ホストが画面に応じて決める。0 なら右端まで寄せる
+    nonisolated(unsafe) public static var oneHandedTrailingReservedWidth: CGFloat = 0
+
     /// TypeAI: 候補バーの高さの下限。バーは中身の高さに比例するので、高さを固定して
     /// 詰めた画面（iPhone Duo の内側で 39pt）では AI ボタンや候補が窮屈になる。0 なら下限なし
     nonisolated(unsafe) public static var minimumKeyboardBarHeight: CGFloat = 0

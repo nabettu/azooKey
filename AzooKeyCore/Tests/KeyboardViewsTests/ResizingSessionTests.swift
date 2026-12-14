@@ -265,5 +265,85 @@ final class ResizingSessionTests: XCTestCase {
         XCTAssertEqual(states.interfaceSize.width, 200)
         XCTAssertEqual(states.interfacePosition.x, 300.5, accuracy: 0.001)
     }
-}
 
+    // MARK: - 右端の触れない領域（iPhone Duo の内側。右の縁とカメラ）を避ける（2026-12-14 ユーザー指摘）
+
+    /// 内側の縦持ち（枠 655pt）で、右に寄せて保存した枠は右端を空けて表示する。幅と保存値は変えない
+    func test_rightAlignedFrameStopsBeforeTrailingReserve() throws {
+        Design.oneHandedTrailingReservedWidth = 64
+        defer { Design.oneHandedTrailingReservedWidth = 0 }
+        let states = try makeStates()
+        states.setContainerWidth(655, orientation: .vertical)
+        states.keyboardInternalSettingManager.update(\.oneHandedModeSetting) { value in
+            value.set(orientation: .vertical, size: CGSize(width: 371, height: 230), position: CGPoint(x: 142, y: 0), bottomOffset: 0)
+        }
+
+        // サイズ調整の開始・確定・次のレイアウトのどれでも同じ位置（確定で枠が飛ばない）
+        states.setResizingMode(.resizing)
+        XCTAssertEqual(states.interfacePosition.x, 78, accuracy: 0.001)
+        states.setResizingMode(.onehanded)
+        XCTAssertEqual(states.interfacePosition.x, 78, accuracy: 0.001)
+        states.setContainerWidth(655, orientation: .vertical)
+        XCTAssertEqual(states.interfacePosition.x, 78, accuracy: 0.001)
+        XCTAssertEqual(states.interfaceSize.width, 371)
+        XCTAssertEqual(states.keyboardInternalSettingManager.oneHandedModeSetting.item(orientation: .vertical).position.x, 142)
+    }
+
+    /// 右のつまみを右端まで引いて確定したら、確定した時点で右端を空ける
+    func test_confirmingFrameAtRightEdgeLeavesTrailingReserve() throws {
+        Design.oneHandedTrailingReservedWidth = 64
+        defer { Design.oneHandedTrailingReservedWidth = 0 }
+        let states = try makeStates()
+        states.setContainerWidth(655, orientation: .vertical)
+        states.setResizingMode(.resizing)
+        states.interfaceSize.width = 371
+        states.interfacePosition = CGPoint(x: 142, y: 0)
+
+        states.setResizingMode(.onehanded)
+
+        XCTAssertEqual(states.interfacePosition.x, 78, accuracy: 0.001)
+    }
+
+    /// 反転で左右を往復でき、右に寄せたときだけ右端を空ける（既定の幅 524pt でも）
+    func test_flipRoundTripWithTrailingReserve() throws {
+        Design.oneHandedTrailingReservedWidth = 64
+        defer { Design.oneHandedTrailingReservedWidth = 0 }
+        for width: CGFloat in [371, 524, 560] {
+            let states = try makeStates()
+            states.setContainerWidth(655, orientation: .vertical)
+            let slack = (655 - width) / 2
+            states.startOneHandedMode(width: width, height: 277, positionX: slack)
+            XCTAssertEqual(states.interfacePosition.x, slack - 64, accuracy: 0.001, "\(width)")
+            states.flipOneHandedAlignment()
+            XCTAssertEqual(states.interfacePosition.x, -slack, accuracy: 0.001, "\(width)")
+            states.flipOneHandedAlignment()
+            XCTAssertEqual(states.interfacePosition.x, slack - 64, accuracy: 0.001, "\(width)")
+        }
+    }
+
+    /// 空ける幅が残らないほど広い枠は、幅を保って左端に付ける（画面の外へ出さない）
+    func test_wideFrameIsKeptInsideScreenWithTrailingReserve() {
+        let wide = OneHandedHorizontalResize.displayedFrame(
+            savedWidth: 630, savedPositionX: 12.5, containerWidth: 655, trailingReserve: 64)
+        XCTAssertEqual(wide.width, 630)
+        XCTAssertEqual(wide.positionX, -12.5, accuracy: 0.001)
+        let full = OneHandedHorizontalResize.displayedFrame(
+            savedWidth: 655, savedPositionX: 0, containerWidth: 655, trailingReserve: 64)
+        XCTAssertEqual(full.width, 655)
+        XCTAssertEqual(full.positionX, 0)
+    }
+
+    /// 反転のボタンは、右端の触れない領域を除いた空きの真ん中に出す。既定の幅（524pt）でも押せる大きさが残る
+    func test_flipButtonAvoidsTrailingReserve() {
+        // 右寄せ: 左の空き 0...67 の真ん中
+        let left = OneHandedHorizontalResize.flipButtonArea(
+            positionX: 1.5, width: 524, containerWidth: 655, trailingReserve: 64)
+        XCTAssertEqual(left.width, 67, accuracy: 0.001)
+        XCTAssertEqual(left.centerX, 33.5, accuracy: 0.001)
+        // 左寄せ: 右の空き 524...591 の真ん中
+        let right = OneHandedHorizontalResize.flipButtonArea(
+            positionX: -65.5, width: 524, containerWidth: 655, trailingReserve: 64)
+        XCTAssertEqual(right.width, 67, accuracy: 0.001)
+        XCTAssertEqual(right.centerX, 557.5, accuracy: 0.001)
+    }
+}

@@ -74,10 +74,34 @@ enum OneHandedHorizontalResize {
 
     /// 保存した枠を表示するときの幅と中央からのずれ。下限より狭く保存した枠（以前の 120pt 下限の頃）は下限まで広げ、
     /// 画面の内側に収める。画面が下限より狭ければ画面幅まで
-    static func displayedFrame(savedWidth: CGFloat, savedPositionX: CGFloat, containerWidth: CGFloat) -> (width: CGFloat, positionX: CGFloat) {
+    /// `trailingReserve` は右端に空けておく幅（`Design.oneHandedTrailingReservedWidth`）
+    static func displayedFrame(
+        savedWidth: CGFloat, savedPositionX: CGFloat, containerWidth: CGFloat, trailingReserve: CGFloat = 0
+    ) -> (width: CGFloat, positionX: CGFloat) {
         let width = min(max(savedWidth, minimumWidth), containerWidth)
         let slack = max(containerWidth - width, 0) / 2
-        return (width, min(max(savedPositionX, -slack), slack))
+        let maximum = maximumPositionX(width: width, containerWidth: containerWidth, trailingReserve: trailingReserve)
+        return (width, min(max(savedPositionX, -slack), maximum))
+    }
+
+    /// 一番右に寄せたときの中央からのずれ。右端に `trailingReserve` を空ける。
+    /// 空けきれないほど広い枠は左端に付ける（幅は変えず、画面の外へも出さない）
+    static func maximumPositionX(width: CGFloat, containerWidth: CGFloat, trailingReserve: CGFloat) -> CGFloat {
+        let slack = max(containerWidth - width, 0) / 2
+        return max(-slack, slack - trailingReserve)
+    }
+
+    /// 左右寄せの反転ボタンを置く範囲（空いている広い方。右は `trailingReserve` を除く）の中心と幅。`centerX` は画面の左端から
+    static func flipButtonArea(
+        positionX: CGFloat, width: CGFloat, containerWidth: CGFloat, trailingReserve: CGFloat
+    ) -> (centerX: CGFloat, width: CGFloat) {
+        let slack = max(containerWidth - width, 0) / 2
+        let leftMargin = max(slack + positionX, 0)
+        let rightMargin = max(slack - positionX - trailingReserve, 0)
+        if leftMargin >= rightMargin {
+            return (leftMargin / 2, leftMargin)
+        }
+        return (containerWidth - trailingReserve - rightMargin / 2, rightMargin)
     }
 
     static func clampedEdgeX(
@@ -113,11 +137,15 @@ enum OneHandedHorizontalResize {
 
     /// 左右寄せの反転: 幅はそのままに、空いている広い方の端へ寄せる（ボタンも広い方に出している）。
     /// `positionX` は中央からのずれ（`interfacePosition.x`）
-    static func positionXAlignedToWiderMargin(positionX: CGFloat, width: CGFloat, containerWidth: CGFloat) -> CGFloat {
+    static func positionXAlignedToWiderMargin(
+        positionX: CGFloat, width: CGFloat, containerWidth: CGFloat, trailingReserve: CGFloat = 0
+    ) -> CGFloat {
         let slack = max(containerWidth - width, 0) / 2
         let leftMargin = positionX + slack
-        let rightMargin = slack - positionX
-        return leftMargin >= rightMargin ? -slack : slack
+        let rightMargin = slack - positionX - trailingReserve
+        return leftMargin >= rightMargin
+            ? -slack
+            : maximumPositionX(width: width, containerWidth: containerWidth, trailingReserve: trailingReserve)
     }
 }
 
@@ -574,7 +602,17 @@ struct ResizingBindingFrame<Extension: ApplicationSpecificKeyboardViewExtension>
             .frame(width: size.width, height: size.height + bottomOffset, alignment: .top)
             .offset(x: position.x, y: 0)
             .overlay {
-                    if !hideResetButtonInOneHandedMode && !isAtDefaultWidth {
+                    if !hideResetButtonInOneHandedMode && !isAtDefaultWidth && Design.oneHandedTrailingReservedWidth > 0 {
+                        // 右端を空ける画面では position.x が左右の空きの半分にならないので、空きの実寸から真ん中に置く
+                        let area = OneHandedHorizontalResize.flipButtonArea(
+                            positionX: position.x,
+                            width: size.width,
+                            containerWidth: initialSize.width,
+                            trailingReserve: Design.oneHandedTrailingReservedWidth
+                        )
+                        editButtons(availableWidth: area.width, availableHeight: size.height + bottomOffset)
+                            .offset(x: area.centerX - initialSize.width / 2)
+                    } else if !hideResetButtonInOneHandedMode && !isAtDefaultWidth {
                         // GeometryReaderが親のサイズ(initialSize)を正確に教えてくれる
                         GeometryReader { geo in
                             // --- 親を基準としたレイアウト計算 ---

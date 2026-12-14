@@ -236,14 +236,26 @@ public final class VariableStates: ObservableObject {
             interfaceBottomOffset = 0
 
         case .onehanded:
-            break
+            // TypeAI: サイズ調整で右端まで広げた枠を確定したときも、右端の触れない領域を空ける
+            // （次のレイアウトで動くと、確定した後に枠が飛んで見える）
+            if Design.oneHandedTrailingReservedWidth > 0 {
+                interfacePosition.x = min(
+                    interfacePosition.x,
+                    OneHandedHorizontalResize.maximumPositionX(
+                        width: interfaceSize.width,
+                        containerWidth: containerWidth,
+                        trailingReserve: Design.oneHandedTrailingReservedWidth
+                    )
+                )
+            }
 
         case .resizing:
             // リサイズ開始時は、保存された値から初期状態を読み込むので変更なし
             let item = keyboardInternalSettingManager.oneHandedModeSetting.item(orientation: keyboardOrientation)
             let height = keyboardInternalSettingManager.oneHandedModeSetting.heightItem(orientation: keyboardOrientation).height
             let frame = OneHandedHorizontalResize.displayedFrame(
-                savedWidth: item.width, savedPositionX: item.position.x, containerWidth: containerWidth
+                savedWidth: item.width, savedPositionX: item.position.x, containerWidth: containerWidth,
+                trailingReserve: Design.oneHandedTrailingReservedWidth
             )
             interfaceSize = CGSize(width: frame.width, height: (height ?? baseHeight) * heightScaleFromKeyboardHeightSetting)
             interfacePosition = CGPoint(x: frame.positionX, y: 0)
@@ -407,7 +419,8 @@ public final class VariableStates: ObservableObject {
             // 安全のため、指示されたwidth, heightを超える値を許可しない。
             // 下限（200pt）より狭く保存した枠は広げて、画面の内側に収める
             let frame = OneHandedHorizontalResize.displayedFrame(
-                savedWidth: item.width, savedPositionX: item.position.x, containerWidth: width
+                savedWidth: item.width, savedPositionX: item.position.x, containerWidth: width,
+                trailingReserve: Design.oneHandedTrailingReservedWidth
             )
             self.interfaceSize = CGSize(width: frame.width, height: effectiveHeight)
             self.interfacePosition = ignoreStoredHeight ? .zero : CGPoint(x: frame.positionX, y: 0)
@@ -442,7 +455,8 @@ public final class VariableStates: ObservableObject {
         let newX = OneHandedHorizontalResize.positionXAlignedToWiderMargin(
             positionX: interfacePosition.x,
             width: interfaceSize.width,
-            containerWidth: containerWidth
+            containerWidth: containerWidth,
+            trailingReserve: Design.oneHandedTrailingReservedWidth
         )
         interfacePosition = CGPoint(x: newX, y: 0)
         let orientation = keyboardOrientation
@@ -459,7 +473,12 @@ public final class VariableStates: ObservableObject {
     @MainActor public func startOneHandedMode(width: CGFloat, height: CGFloat, positionX: CGFloat) {
         let newWidth = min(max(width, 0), containerWidth)
         let slack = (containerWidth - newWidth) / 2
-        let newX = min(max(positionX, -slack), slack)
+        let newX = min(
+            max(positionX, -slack),
+            OneHandedHorizontalResize.maximumPositionX(
+                width: newWidth, containerWidth: containerWidth, trailingReserve: Design.oneHandedTrailingReservedWidth
+            )
+        )
         // 保存した高さに倍率をかけ直さないよう、実行中の倍率も戻す（`resetResizingFrame` と同じ。ai-review の指摘）
         heightScaleFromKeyboardHeightSetting = 1
         interfaceSize = CGSize(width: newWidth, height: height)
