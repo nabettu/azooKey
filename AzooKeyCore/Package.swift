@@ -44,7 +44,7 @@ let package = Package(
         // MARK: `_: .upToNextMinor(Version)` or `exact: Version` or `revision: Version`.
         // MARK: For develop branch, you can use `revision:` specification.
         // MARK: For main branch, you must use `upToNextMinor` specification.
-        .package(url: "https://github.com/azooKey/AzooKeyKanaKanjiConverter", revision: "acd5d3a07c738a5710c0bec088f1834e5585ee1a"),
+        .package(url: "https://github.com/nabettu/AzooKeyKanaKanjiConverter", revision: "3deef91025f5754660894fd393ac8fc445224a83"),
     ],
     targets: [
         .target(
